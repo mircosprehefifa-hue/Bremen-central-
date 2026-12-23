@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Bremen Central – Mobile Edition</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101923;color:#fff;font-family:system-ui,-apple-system,Arial}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none}
+#hud{position:fixed;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:6px;pointer-events:none}
+.pill{background:#07111ddd;border:1px solid #53677a;border-radius:12px;padding:7px 10px;font-size:12px;font-weight:800;box-shadow:0 2px 12px #0008}
+#help{position:fixed;top:54px;left:8px;max-width:205px;background:#07111dcc;border:1px solid #53677a;border-radius:10px;padding:7px 9px;font-size:11px;line-height:1.35;pointer-events:none}
+#stick{position:fixed;left:22px;bottom:22px;width:132px;height:132px;border-radius:50%;background:#c9e5ff20;border:2px solid #d5e8ff80;touch-action:none}
+#nub{position:absolute;width:52px;height:52px;left:38px;top:38px;border-radius:50%;background:#dceeffaa;border:2px solid white;box-shadow:0 2px 10px #0008}
+#look{position:fixed;right:0;bottom:0;width:55vw;height:55vh;touch-action:none}
+#buttons{position:fixed;right:10px;bottom:15px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+button{border:1px solid #e7f2ff99;border-radius:12px;background:#10263add;color:white;font-weight:800;padding:11px 13px;font-size:12px}
+#toast{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);background:#07111def;border:1px solid #b8cce0;border-radius:14px;padding:13px 16px;text-align:center;max-width:82vw;display:none}
+#menu{position:fixed;inset:0;background:#08121b;display:flex;align-items:center;justify-content:center;padding:22px}
+#menuCard{max-width:340px;background:#132434;border:1px solid #5b7186;border-radius:20px;padding:22px;text-align:center}
+#menu button{background:#e5ad4b;color:#17212b;border:0;font-size:15px;padding:13px 20px}
+</style></head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div class="pill">🚉 BREMEN CENTRAL</div><div class="pill">💶 <span id="cash">120</span> €</div><div class="pill" id="phase">☀️ TAG</div></div>
+<div id="help">Joystick: laufen · Rechte Bildschirmseite: umsehen<br>Gehe zum Kiosk oder erkunde die Halle.</div>
+<div id="stick"><div id="nub"></div></div><div id="look"></div>
+<div id="buttons"><button id="shop">KIOSK · 60 €</button><button id="renovate">RENOVIEREN · 100 €</button></div>
+<div id="toast"></div>
+<div id="menu"><div id="menuCard"><div style="font-size:38px">🚉</div><h2>BREMEN CENTRAL</h2><p>Horror Tycoon · Mobile Edition</p><p style="font-size:13px;color:#c5d3df">Optimierte Grafik für iPhone 11. Die Spielwelt wird direkt auf dem Gerät gezeichnet – kein 3D-Download nötig.</p><button id="start">SPIEL STARTEN</button></div></div>
+<script>
+(()=> {
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d',{alpha:false});
+let W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(window.devicePixelRatio||1,1.35);W=innerWidth;H=innerHeight;canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const state={x:0,z:0,angle:0,money:120,shop:false,level:1,night:false,t:0,started:false};
+let joy={x:0,y:0,active:false,id:null},look={active:false,id:null,lastX:0};
+const stick=document.getElementById('stick'),nub=document.getElementById('nub');
+function joyMove(e){const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy,l=Math.hypot(dx,dy),max=43;if(l>max){dx=dx/l*max;dy=dy/l*max}joy.x=dx/max;joy.y=dy/max;nub.style.transform=`translate(${dx}px,${dy}px)`}
+stick.addEventListener('pointerdown',e=>{joy.active=true;joy.id=e.pointerId;stick.setPointerCapture(e.pointerId);joyMove(e)});
+stick.addEventListener('pointermove',e=>{if(joy.active&&e.pointerId===joy.id)joyMove(e)});
+function joyEnd(){joy.active=false;joy.x=joy.y=0;nub.style.transform=''}
+stick.addEventListener('pointerup',joyEnd);stick.addEventListener('pointercancel',joyEnd);
+const lookArea=document.getElementById('look');
+lookArea.addEventListener('pointerdown',e=>{look.active=true;look.id=e.pointerId;look.lastX=e.clientX;lookArea.setPointerCapture(e.pointerId)});
+lookArea.addEventListener('pointermove',e=>{if(look.active&&e.pointerId===look.id){state.angle+=(e.clientX-look.lastX)*.008;look.lastX=e.clientX}});
+lookArea.addEventListener('pointerup',()=>look.active=false);lookArea.addEventListener('pointercancel',()=>look.active=false);
+function say(s){let t=document.getElementById('toast');t.textContent=s;t.style.display='block';clearTimeout(say.timer);say.timer=setTimeout(()=>t.style.display='none',2300)}
+document.getElementById('start').onclick=()=>{state.started=true;document.getElementById('menu').style.display='none';say('Willkommen am Bremer Hauptbahnhof!')};
+document.getElementById('shop').onclick=()=>{if(!state.shop&&state.money>=60){state.money-=60;state.shop=true;say('Kiosk eröffnet! Du verdienst jetzt Geld.')}else if(state.shop)say('Der Kiosk ist bereits geöffnet.');else say('Du brauchst 60 €.');update()};
+document.getElementById('renovate').onclick=()=>{let cost=100*state.level;if(state.money>=cost&&state.level<5){state.money-=cost;state.level++;say('Bahnhof renoviert!')}else say('Dafür fehlt noch Geld.');update()};
+function update(){document.getElementById('cash').textContent=Math.floor(state.money);document.getElementById('shop').textContent=state.shop?'KIOSK GEÖFFNET':'KIOSK · 60 €';document.getElementById('renovate').textContent=state.level>=5?'MAX. LEVEL':`RENOVIEREN · ${100*state.level} €`}
+function project(x,y,z){ // camera-relative perspective projection
+let a=state.angle,rx=x-state.x,rz=z-state.z;
+let xx=rx*Math.cos(a)-rz*Math.sin(a),zz=rx*Math.sin(a)+rz*Math.cos(a);
+let depth=zz+7;if(depth<.5)depth=.5;
+let f=Math.min(W,H)*.9/depth;
+return {x:W/2+xx*f,y:H*.53+(y-1.6)*f,scale:f};
+}
+function poly(points,color){ctx.fillStyle=color;ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.fill()}
+function rect3(x,y,z,w,h,d,color){let a=project(x-w/2,y,z-d/2),b=project(x+w/2,y,z-d/2),c=project(x+w/2,y+h,z-d/2),e=project(x-w/2,y+h,z-d/2);poly([a,b,c,e],color);let f=project(x+w/2,y,z+d/2),g=project(x+w/2,y+h,z+d/2),k=project(x-w/2,y+h,z+d/2);poly([b,f,g,c],'#273746');poly([e,c,g,k],'#1b2b39')}
+function draw(){let night=state.night;ctx.fillStyle=night?'#07101d':'#9db9cc';ctx.fillRect(0,0,W,H);
+ // ground
+ let horizon=H*.49;ctx.fillStyle=night?'#18232b':'#737b7d';ctx.fillRect(0,horizon,W,H-horizon);
+ // station hall shell
+ rect3(0,0,-13,28,8,2,night?'#27313c':'#8a4b35');
+ rect3(0,8,-13,29,.5,2,night?'#121b27':'#3e4148');
+ // roof beams and windows
+ for(let x=-12;x<=12;x+=3){let p=project(x,7.8,-11.8),q=project(x,0,-11.8);ctx.strokeStyle=night?'#526172':'#d7c6ae';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();rect3(x,2.7,-11.85,2.3,3.8,.12,night?'#263b4b':'#a9c5d1')}
+ // far wall sign
+ let sign=project(0,6,-11.5);ctx.fillStyle='#f0bd58';ctx.font=`bold ${Math.max(12,Math.min(24,sign.scale*.55))}px system-ui`;ctx.textAlign='center';ctx.fillText('BREMEN HBF',sign.x,sign.y);
+ // floor perspective tile lines
+ ctx.strokeStyle=night?'#44515a':'#a7a5a0';ctx.lineWidth=1;
+ for(let z=-10;z<20;z+=2){let a=project(-20,0,z),b=project(20,0,z);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
+ for(let x=-18;x<=18;x+=3){let a=project(x,0,-10),b=project(x,0,20);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
+ // shop row
+ for(let x=-9;x<=9;x+=6){rect3(x,0,-4,4,2.8,2.2,state.shop?'#765039':'#42515c');let p=project(x,2.9,-4);ctx.fillStyle='#ffe0a0';ctx.font=`bold ${Math.max(10,Math.min(18,p.scale*.4))}px system-ui`;ctx.textAlign='center';ctx.fillText(state.shop?'KIOSK':'GESCHÄFT',p.x,p.y)}
+ // platform tracks and train
+ for(let z=8;z<=12;z+=2){let a=project(-16,.02,z),b=project(16,.02,z);ctx.strokeStyle='#c2b9a2';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
+ rect3(3,0,10,14,2.3,2.3,night?'#253f51':'#456d83');
+ for(let x=-3;x<=9;x+=2.2)rect3(x,1.1,8.82,1.5,.8,.08,'#a8c9d6');
+ // columns
+ for(let x=-12;x<=12;x+=4)rect3(x,0,-1,.22,5,.22,night?'#4c5864':'#c4c0b7');
+ // player avatar simple
+ let p=project(0,0,1.4);let s=Math.max(9,Math.min(25,p.scale*.48));ctx.fillStyle='#202b36';ctx.beginPath();ctx.ellipse(p.x,p.y+5,s*.65,s*.25,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#267db4';ctx.fillRect(p.x-s*.35,p.y-s*1.1,s*.7,s*1.2);ctx.fillStyle='#e2b99a';ctx.beginPath();ctx.arc(p.x,p.y-s*1.25,s*.28,0,Math.PI*2);ctx.fill();
+ if(night){let grd=ctx.createRadialGradient(W/2,H*.58,20,W/2,H*.58,Math.max(W,H)*.7);grd.addColorStop(0,'#0000');grd.addColorStop(1,'#000b');ctx.fillStyle=grd;ctx.fillRect(0,0,W,H);if(Math.floor(state.t/7)%2===0){let g=project(7,0,-3);ctx.fillStyle='#d9e3e8';ctx.beginPath();ctx.arc(g.x,g.y-18,12,0,Math.PI*2);ctx.fill();ctx.fillRect(g.x-9,g.y-18,18,30);ctx.fillStyle='#ff3434';ctx.fillRect(g.x-5,g.y-20,3,3);ctx.fillRect(g.x+3,g.y-20,3,3)}}
+ // subtle location prompt
+ ctx.fillStyle='#ffffffb8';ctx.font='11px system-ui';ctx.textAlign='center';ctx.fillText('Wische rechts zum Umsehen',W/2,H-12);
+}
+let last=performance.now(),moneyTimer=0;
+function loop(now){let dt=Math.min((now-last)/1000,.04);last=now;if(state.started){let speed=4.2*dt;let forward=-joy.y*speed,side=joy.x*speed;state.x+=Math.sin(state.angle)*forward+Math.cos(state.angle)*side;state.z+=Math.cos(state.angle)*forward-Math.sin(state.angle)*side;state.x=Math.max(-13,Math.min(13,state.x));state.z=Math.max(-7,Math.min(17,state.z));state.t+=dt;moneyTimer+=dt;if(moneyTimer>5){moneyTimer=0;if(state.shop){state.money+=state.level*4;update()}}if(Math.floor(state.t/28)%2===1&&!state.night){state.night=true;document.getElementById('phase').textContent='🌙 NACHT';say('Es wird dunkel. Etwas bewegt sich am Bahnsteig ...')}if(Math.floor(state.t/28)%2===0&&state.night){state.night=false;document.getElementById('phase').textContent='☀️ TAG';say('Morgen am Hauptbahnhof.')}}draw();requestAnimationFrame(loop)}
+update();requestAnimationFrame(loop);
+})();
+</script></body></html>
